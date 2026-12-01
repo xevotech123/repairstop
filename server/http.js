@@ -182,6 +182,7 @@ const PAGES = new Set([
   'login',
   'customerlogin',
   'mechaniclogin',
+  'admin-login',
   'register',
   'forgot-password',
   'reset-password',

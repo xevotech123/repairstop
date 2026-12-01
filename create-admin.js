@@ -19,17 +19,35 @@ try {
     email
   );
 
+  if (existing && existing.role !== 'admin') {
+    throw new Error('This email already belongs to a non-admin account.');
+  }
+
+  const passwordHash = auth.hashPassword(password);
+
   if (existing) {
-    if (existing.role !== 'admin') {
-      throw new Error('This email already belongs to a non-admin account.');
-    }
+    store.tx(() => {
+      store.run(
+        `UPDATE users
+         SET password_hash = ?,
+             full_name = ?,
+             failed_logins = 0,
+             locked_until = NULL
+         WHERE id = ?`,
+        passwordHash,
+        name,
+        existing.id
+      );
 
-    store.run(
-      'INSERT OR IGNORE INTO admins (user_id) VALUES (?)',
-      existing.id
-    );
+      store.run(
+        'INSERT OR IGNORE INTO admins (user_id) VALUES (?)',
+        existing.id
+      );
+    });
 
-    console.log('Admin account already exists:', email);
+    auth.destroyUserSessions(existing.id);
+
+    console.log('Admin password successfully updated:', email);
   } else {
     store.tx(() => {
       const result = store.run(
@@ -40,7 +58,7 @@ try {
         name,
         email,
         null,
-        auth.hashPassword(password),
+        passwordHash,
         Date.now()
       );
 
@@ -50,10 +68,11 @@ try {
       );
     });
 
-    console.log('Admin account created:', email);
+    console.log('Admin account successfully created:', email);
   }
+
 } catch (error) {
-  console.error('Admin creation failed:', error.message);
+  console.error('Admin setup failed:', error.message);
   process.exitCode = 1;
 } finally {
   store.db.close();
