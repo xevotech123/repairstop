@@ -9,7 +9,12 @@ const { validateAccountFields } = require('./auth');
 const V = require('../validate');
 const { HttpError } = V;
 
-const DOC_KINDS = ['id_proof', 'address_proof', 'garage_license'];
+const DOC_KINDS = [
+  'id_proof',
+  'address_proof',
+  'garage_license',
+  'shop_photo'
+];
 
 router.post('/api/partner/register', null, async (ctx) => {
   if (!auth.rateLimit('partner:' + ctx.ip, 15, 3600e3)) {
@@ -50,10 +55,18 @@ router.post('/api/partner/register', null, async (ctx) => {
     errors.services = 'Select at least one service and enter your starting price for it.';
   }
 
-  const docs = Array.isArray(b.documents) ? b.documents.slice(0, 3) : [];
+  const docs = Array.isArray(b.documents) ? b.documents : [];
 
   if (!docs.some((d) => d && d.kind === 'id_proof')) {
     errors.documents = 'Upload a government ID (required).';
+  }
+
+  if (!docs.some((d) => d && d.kind === 'garage_license')) {
+    errors.garageLicense = 'Upload your mechanic garage licence (required).';
+  }
+
+  if (docs.length > 4) {
+    errors.documents = 'Too many documents uploaded.';
   }
 
   if (Object.keys(errors).length) {
@@ -67,7 +80,7 @@ router.post('/api/partner/register', null, async (ctx) => {
   }
 
   const prepared = docs.map((d) => {
-    if (!DOC_KINDS.includes(d.kind)) {
+    if (!d || !DOC_KINDS.includes(d.kind)) {
       throw new HttpError(400, 'Unknown document type.');
     }
     return d;
@@ -89,7 +102,6 @@ router.post('/api/partner/register', null, async (ctx) => {
 
       const id = Number(r.lastInsertRowid);
 
-      // Automatically approve the mechanic during registration.
       store.run(
         `INSERT INTO mechanics
          (user_id,garage_name,address,city,lat,lng,experience_years,verification_status,verified_at)
@@ -116,7 +128,12 @@ router.post('/api/partner/register', null, async (ctx) => {
 
       for (const d of prepared) {
         savedFiles.push(
-          files.saveUpload({ ownerId: id, kind: d.kind, file: d })
+          files.saveUpload({
+            ownerId: id,
+            kind: d.kind,
+            file: d,
+            imagesOnly: d.kind === 'shop_photo'
+          })
         );
       }
     });
